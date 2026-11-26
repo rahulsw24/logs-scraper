@@ -4,6 +4,7 @@ import {
   Calendar, Copy, Check, RefreshCw, X, Circle, Terminal, Network,
   Upload, Inbox, Database,
 } from 'lucide-react';
+import { Analytics } from "@vercel/analytics/react"
 
 // ===========================================================================
 // Shared config — literal strings only, no template-built class names, so
@@ -2156,6 +2157,7 @@ export default function App() {
         .log-scroll::-webkit-scrollbar-track { background: transparent; }
         .log-scroll::-webkit-scrollbar-thumb { background: ${darkMode ? '#404040' : '#c7c7c7'}; border-radius: 9999px; }
       `}</style>
+      <Analytics />
     </div>
   );
 }
