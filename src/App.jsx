@@ -815,6 +815,7 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
 
   const logGroups = useMemo(() => getLogGroups(project, environment), [project, environment]);
   const [logGroup, setLogGroup] = useState(logGroups[0].value);
+  const previousLogGroupsRef = useRef(logGroups);
 
   const [rangeUnit, setRangeUnit] = useState('12h');
   const [customStart, setCustomStart] = useState('');
@@ -831,17 +832,21 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
   const pickerRef = useRef(null);
   const scrollContainerRef = useRef(null);
   const sentinelRef = useRef(null);
-  const queryRef = useRef({ config: null, timeParams: null });
+  const queryRef = useRef({ config: null, timeParams: null, logGroup: '' });
   const pagesFetchedRef = useRef(0);
   const projectEnvConfig = PROJECT_ENV_CONFIG[project] || PROJECT_ENV_CONFIG.Vendis;
   const environmentGridClass = gridColsClass(Object.keys(projectEnvConfig).length);
-  const logGroupGridClass = gridColsClass(logGroups.length);
   const accent = buildAccentPalette(project, environment, darkMode);
 
   useEffect(() => {
-    if (!logGroups.some((group) => group.value === logGroup)) {
+    const previousLogGroups = previousLogGroupsRef.current;
+    if (
+      previousLogGroups.some((group) => group.value === logGroup) &&
+      !logGroups.some((group) => group.value === logGroup)
+    ) {
       setLogGroup(logGroups[0].value);
     }
+    previousLogGroupsRef.current = logGroups;
   }, [logGroups, logGroup]);
 
   const sortLogs = (logList) => {
@@ -900,10 +905,10 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
     setError(null);
   };
 
-  const fetchPage = async (config, timeParams, nextToken) => {
+  const fetchPage = async (config, timeParams, targetLogGroup, nextToken) => {
     const projectPk = config.projectPk || config.project_pk || 1720;
     let queryParams =
-      `pool_id=${config.poolId}&project_pk=${projectPk}&metric=LogStream&log_group=${logGroup}` +
+      `pool_id=${config.poolId}&project_pk=${projectPk}&metric=LogStream&log_group=${encodeURIComponent(targetLogGroup)}` +
       `&page_size=${PAGE_SIZE}`;
 
     // Apply either timePeriod OR explicit start/end datetime
@@ -936,6 +941,12 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
   const fetchLogsDirectly = async () => {
     setError(null);
 
+    const targetLogGroup = logGroup.trim();
+    if (!targetLogGroup) {
+      setError('Enter or select a Lambda target before fetching.');
+      return;
+    }
+
     let timeParams = {};
 
     if (rangeUnit === 'custom') {
@@ -954,7 +965,7 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
     }
 
     const activeEnvConfig = projectEnvConfig[environment] || projectEnvConfig[Object.keys(projectEnvConfig)[0]];
-    queryRef.current = { config: activeEnvConfig, timeParams };
+    queryRef.current = { config: activeEnvConfig, timeParams, logGroup: targetLogGroup };
 
     setLoading(true);
     setLogs([]);
@@ -967,7 +978,7 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
     setFetchProgress({ pages: 0, events: 0, expectedTotal: 0 });
 
     try {
-      const data = await fetchPage(queryRef.current.config, timeParams, null);
+      const data = await fetchPage(queryRef.current.config, timeParams, targetLogGroup, null);
       const streamMeta = data.LogStream || {};
       const events = streamMeta.events || (Array.isArray(data) ? data : []);
       const targetCount = streamMeta.event_count || 0;
@@ -1000,7 +1011,12 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
     setIsLoadingMore(true);
 
     try {
-      const data = await fetchPage(queryRef.current.config, queryRef.current.timeParams, nextToken);
+      const data = await fetchPage(
+        queryRef.current.config,
+        queryRef.current.timeParams,
+        queryRef.current.logGroup,
+        nextToken
+      );
       const streamMeta = data.LogStream || {};
       const events = streamMeta.events || (Array.isArray(data) ? data : []);
       const targetCount = streamMeta.event_count || 0;
@@ -1132,17 +1148,24 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
           </div>
 
           {/* Lambda target */}
-          <div className="flex flex-col gap-1.5">
-            <label className={`text-[12px] font-sans font-bold tracking-wider uppercase ${labelCls}`}>
-              Lambda target
-            </label>
-            <div className={`grid ${logGroupGridClass} p-1 rounded-lg border text-center text-[13px] font-sans font-bold ${darkMode ? 'bg-neutral-950 border-neutral-800' : 'bg-neutral-100 border-neutral-200'
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className={`text-[12px] font-sans font-bold tracking-wider uppercase ${labelCls}`}>
+                Lambda target
+              </label>
+              <span className={`text-[10px] font-sans uppercase tracking-wider ${mutedCls}`}>
+                Presets or custom
+              </span>
+            </div>
+            <div className={`flex flex-wrap gap-1 p-1 rounded-lg border ${darkMode ? 'bg-neutral-950 border-neutral-800' : 'bg-neutral-100 border-neutral-200'
               }`}>
               {logGroups.map((group) => (
                 <button
                   key={group.value}
                   onClick={() => setLogGroup(group.value)}
-                  className="py-1 rounded-md transition-all"
+                  type="button"
+                  aria-pressed={logGroup === group.value}
+                  className="px-2.5 py-1 rounded-md text-[12px] font-sans font-bold transition-all"
                   style={logGroup === group.value
                     ? {
                         backgroundColor: accent.btn,
@@ -1155,6 +1178,18 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
                   {group.label}
                 </button>
               ))}
+            </div>
+            <div className="relative">
+              <Database size={14} className={`absolute left-3 top-1/2 -translate-y-1/2 ${mutedCls}`} />
+              <input
+                type="text"
+                aria-label="Custom Lambda target"
+                value={logGroup}
+                onChange={(event) => setLogGroup(event.target.value)}
+                placeholder="Enter a Lambda or CloudWatch log group"
+                className={`w-full rounded-lg border py-2 pl-9 pr-3 text-sm outline-none transition-colors focus:ring-2 ${inputCls}`}
+                style={{ '--tw-ring-color': `${accent.btn}66` }}
+              />
             </div>
           </div>
 
