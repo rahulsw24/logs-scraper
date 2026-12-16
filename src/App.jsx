@@ -11,7 +11,7 @@ import { Analytics } from "@vercel/analytics/react"
 // styles resolve without a JIT compiler.
 // ===========================================================================
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 500;
 
 const PROJECT_ENV_CONFIG = {
   Vendis: {
@@ -1779,7 +1779,7 @@ function TablesInfoPage({ darkMode, project, environment, panel, inputCls, muted
     setSelectedTable(null);
 
     try {
-      const response = await fetch(`${apiBase}/content-types/`, {
+      const response = await fetch(`${apiBase}/content-types/?page_size=${PAGE_SIZE}`, {
         method: 'GET',
         headers: {
           accept: 'application/json',
