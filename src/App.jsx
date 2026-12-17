@@ -400,6 +400,45 @@ function formatStamp(val) {
   }
 }
 
+function formatLogTimestamp(val, timezone = 'UTC') {
+  if (!val) return '';
+
+  const rawValue = String(val);
+  const numericTimestamp = typeof val === 'number' ? val : null;
+  let d;
+
+  if (numericTimestamp !== null) {
+    d = new Date(numericTimestamp);
+  } else {
+    const hasExplicitOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(rawValue);
+    const normalizedValue = rawValue.includes('T') ? rawValue : rawValue.replace(/\s/, 'T');
+    const tzVal = normalizedValue.includes('T') && !hasExplicitOffset ? `${normalizedValue}Z` : normalizedValue;
+    d = new Date(tzVal);
+  }
+
+  if (Number.isNaN(d.getTime())) return rawValue;
+
+  const sourceFraction = rawValue.match(/[T\s]\d{2}:?\d{2}:?\d{2}[.,](\d+)/)?.[1];
+  const shouldShowMilliseconds =
+    sourceFraction !== undefined || (numericTimestamp !== null && d.getUTCMilliseconds() !== 0);
+  const milliseconds = sourceFraction
+    ? sourceFraction.padEnd(3, '0').slice(0, 3)
+    : d.getUTCMilliseconds().toString().padStart(3, '0');
+
+  const displayedDate = timezone === 'IST'
+    ? new Date(d.getTime() + (5 * 60 + 30) * 60 * 1000)
+    : d;
+  const pad = (value) => String(value).padStart(2, '0');
+  const year = displayedDate.getUTCFullYear();
+  const month = displayedDate.getUTCMonth() + 1;
+  const day = displayedDate.getUTCDate();
+  const hour = displayedDate.getUTCHours();
+  const minute = displayedDate.getUTCMinutes();
+  const second = displayedDate.getUTCSeconds();
+
+  return `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(minute)}:${pad(second)}${shouldShowMilliseconds ? `.${milliseconds}` : ''} ${timezone}`;
+}
+
 function methodBadgeClasses(method, darkMode) {
   if (method === 'GET') {
     return darkMode
@@ -828,6 +867,7 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedIndex, setExpandedIndex] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
+  const [timestampTimezone, setTimestampTimezone] = useState('UTC');
 
   const pickerRef = useRef(null);
   const scrollContainerRef = useRef(null);
@@ -1117,6 +1157,23 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
               </div>
             </div>
           )}
+
+          <div className={`flex items-center rounded-lg border p-0.5 ${darkMode ? 'border-neutral-800 bg-neutral-950' : 'border-neutral-200 bg-neutral-100'}`}>
+            {['UTC', 'IST'].map((timezone) => (
+              <button
+                key={timezone}
+                type="button"
+                onClick={() => setTimestampTimezone(timezone)}
+                className="px-2 py-1 rounded-md text-[10px] font-sans font-bold transition-colors"
+                style={timestampTimezone === timezone
+                  ? { backgroundColor: accent.btn, color: '#ffffff' }
+                  : { color: darkMode ? '#a3a3a3' : '#6b7280' }}
+                aria-pressed={timestampTimezone === timezone}
+              >
+                {timezone}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_1fr_1.6fr_auto] gap-3 items-end">
@@ -1406,7 +1463,9 @@ function LogStreamPage({ darkMode, environment, setEnvironment, project, panel, 
                       onClick={() => setExpandedIndex(isExpanded ? null : index)}
                       className="flex flex-col md:flex-row md:items-center gap-3 p-3 text-xs cursor-pointer min-w-0 select-none"
                     >
-                      <span className={`whitespace-nowrap md:w-32 shrink-0 ${mutedCls}`}>{log.Timestamp}</span>
+                      <span className={`whitespace-nowrap md:w-52 shrink-0 ${mutedCls}`}>
+                        {formatLogTimestamp(log.Timestamp, timestampTimezone)}
+                      </span>
                       <span className={`w-20 text-center text-[10px] px-1.5 py-0.5 font-sans font-bold rounded border shrink-0 ${sev.chip}`}>
                         {sev.label}
                       </span>
