@@ -1,5 +1,5 @@
-// Groups raw field types into a few categories so the fields table can
-// colour-code them consistently.
+// Groups raw field types into consistent semantic categories for filtering,
+// charting, and color-coded schema badges.
 const CATEGORY_TESTS = [
   ['relation', /foreign|onetoone|manytomany|relation|\bfk\b/],
   ['key', /autofield|serial/],
@@ -11,6 +11,18 @@ const CATEGORY_TESTS = [
   ['text', /char|text|str|slug|email|url|file|image/],
 ];
 
+export const FIELD_CATEGORIES = [
+  { key: 'relation', label: 'Relation', color: '#a855f7' },
+  { key: 'key', label: 'Key', color: '#f59e0b' },
+  { key: 'text', label: 'Text', color: '#3b82f6' },
+  { key: 'number', label: 'Number', color: '#f97316' },
+  { key: 'bool', label: 'Boolean', color: '#10b981' },
+  { key: 'date', label: 'Date / Time', color: '#8b5cf6' },
+  { key: 'json', label: 'JSON', color: '#06b6d4' },
+  { key: 'uuid', label: 'UUID', color: '#6366f1' },
+  { key: 'other', label: 'Other', color: '#71717a' },
+];
+
 export function fieldCategory(field) {
   const raw = `${field.type || ''} ${field.actual_type || ''}`.toLowerCase();
   if (field.foreign_key) return 'relation';
@@ -19,15 +31,15 @@ export function fieldCategory(field) {
 }
 
 const BADGES = {
-  relation: ['bg-fuchsia-500/10 text-fuchsia-300 border-fuchsia-500/30', 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200'],
-  key: ['bg-amber-500/10 text-amber-300 border-amber-500/30', 'bg-amber-50 text-amber-700 border-amber-200'],
-  date: ['bg-violet-500/10 text-violet-300 border-violet-500/30', 'bg-violet-50 text-violet-700 border-violet-200'],
-  bool: ['bg-emerald-500/10 text-emerald-300 border-emerald-500/30', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
-  number: ['bg-orange-500/10 text-orange-300 border-orange-500/30', 'bg-orange-50 text-orange-700 border-orange-200'],
-  json: ['bg-cyan-500/10 text-cyan-300 border-cyan-500/30', 'bg-cyan-50 text-cyan-700 border-cyan-200'],
-  uuid: ['bg-indigo-500/10 text-indigo-300 border-indigo-500/30', 'bg-indigo-50 text-indigo-700 border-indigo-200'],
-  text: ['bg-sky-500/10 text-sky-300 border-sky-500/30', 'bg-sky-50 text-sky-700 border-sky-200'],
-  other: ['bg-neutral-500/10 text-neutral-300 border-neutral-500/30', 'bg-neutral-100 text-neutral-700 border-neutral-300'],
+  relation: ['bg-purple-500/12 text-purple-300 border-purple-500/25', 'bg-purple-50 text-purple-700 border-purple-200/80'],
+  key: ['bg-amber-500/12 text-amber-300 border-amber-500/25', 'bg-amber-50 text-amber-700 border-amber-200/80'],
+  date: ['bg-violet-500/12 text-violet-300 border-violet-500/25', 'bg-violet-50 text-violet-700 border-violet-200/80'],
+  bool: ['bg-emerald-500/12 text-emerald-300 border-emerald-500/25', 'bg-emerald-50 text-emerald-700 border-emerald-200/80'],
+  number: ['bg-orange-500/12 text-orange-300 border-orange-500/25', 'bg-orange-50 text-orange-700 border-orange-200/80'],
+  json: ['bg-cyan-500/12 text-cyan-300 border-cyan-500/25', 'bg-cyan-50 text-cyan-700 border-cyan-200/80'],
+  uuid: ['bg-indigo-500/12 text-indigo-300 border-indigo-500/25', 'bg-indigo-50 text-indigo-700 border-indigo-200/80'],
+  text: ['bg-blue-500/12 text-blue-300 border-blue-500/25', 'bg-blue-50 text-blue-700 border-blue-200/80'],
+  other: ['bg-zinc-800/80 text-zinc-300 border-zinc-700/80', 'bg-zinc-100 text-zinc-600 border-zinc-200'],
 };
 
 export function typeBadgeClasses(category, darkMode) {

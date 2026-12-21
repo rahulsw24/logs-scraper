@@ -1,31 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Database, RefreshCw, AlertTriangle, X, Layers, Rows3 } from 'lucide-react';
-import { PROJECT_ENV_CONFIG, getProjectApiBase } from '../../config/projects';
-import { buildAccentPalette } from '../../utils/color';
-import { fetchContentTypes, fetchContentTypeFields, runWithConcurrency } from '../../utils/tablesApi';
-import { buildSchemaExport, downloadTextFile } from '../../utils/schemaExport';
-import { useCopyToClipboard } from '../../hooks/useCopyToClipboard';
-import TableList from './TableList';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import {
+  Database,
+  RefreshCw,
+  AlertTriangle,
+  X,
+  Layers,
+  Rows3,
+  Link2,
+  KeyRound,
+  PanelLeft,
+  ArrowRight,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { PROJECT_ENV_CONFIG, getProjectApiBase } from '@/config/projects';
+import { fetchContentTypes, fetchContentTypeFields, runWithConcurrency } from '@/utils/tablesApi';
+import { buildSchemaExport, downloadTextFile, foreignKeyLabel } from '@/utils/schemaExport';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
+import StatCard from '@/components/StatCard';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import TableList, { TableListSkeleton } from './TableList';
 import TableDetails from './TableDetails';
 import ExportMenu from './ExportMenu';
 
-// ===========================================================================
-// Page 3 — Tables Info
-// ===========================================================================
-
 const EXPORT_CONCURRENCY = 6;
 
-function StatPill({ icon: Icon, label, value, darkMode }) {
-  return (
-    <div className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 ${darkMode ? 'border-neutral-800 bg-neutral-950' : 'border-neutral-200 bg-neutral-50'}`}>
-      <Icon size={13} className={darkMode ? 'text-neutral-500' : 'text-neutral-400'} />
-      <span className={`text-[10px] font-sans font-bold uppercase tracking-[0.16em] ${darkMode ? 'text-neutral-500' : 'text-neutral-500'}`}>{label}</span>
-      <span className="font-mono text-xs font-bold">{value}</span>
-    </div>
-  );
-}
-
-export default function TablesInfoPage({ darkMode, project, environment, panel, inputCls, mutedCls }) {
+export default function TablesInfoPage({ darkMode, project, environment, onSwitchProjectEnv }) {
   const configToken = useMemo(() => {
     const envConfig = PROJECT_ENV_CONFIG[project]?.[environment] || PROJECT_ENV_CONFIG.Vendis.prod;
     return envConfig?.token || '';
@@ -36,22 +37,48 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
     [project, environment]
   );
 
-  const accent = useMemo(() => buildAccentPalette(project, environment, darkMode), [project, environment, darkMode]);
   const envLabel = PROJECT_ENV_CONFIG[project]?.[environment]?.label || environment;
+  const hasToken = Boolean(configToken.trim());
+
+  // List of configured environments with tokens for quick one-click switching
+  const configuredEnvs = useMemo(() => {
+    const list = [];
+    Object.entries(PROJECT_ENV_CONFIG).forEach(([projName, envs]) => {
+      Object.entries(envs).forEach(([envKey, cfg]) => {
+        if (cfg.token?.trim()) {
+          list.push({
+            project: projName,
+            environment: envKey,
+            label: cfg.label,
+            ascentColor: cfg.ascentColor,
+            poolId: cfg.poolId,
+          });
+        }
+      });
+    });
+    return list;
+  }, []);
 
   const [tables, setTables] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [appFilter, setAppFilter] = useState('ALL');
   const [selectedTable, setSelectedTable] = useState(null);
   const [fields, setFields] = useState([]);
-  const [loadingTables, setLoadingTables] = useState(false);
+  const [loadingTables, setLoadingTables] = useState(() => Boolean(configToken.trim()));
   const [loadingFields, setLoadingFields] = useState(false);
   const [error, setError] = useState('');
   const [exportState, setExportState] = useState(null);
   const [cachedFieldCounts, setCachedFieldCounts] = useState({});
-  const [copiedKey, handleCopy] = useCopyToClipboard();
+  const [mobileListOpen, setMobileListOpen] = useState(false);
+  const [copiedKey, rawHandleCopy] = useCopyToClipboard();
 
-  // Field metadata cache per table pk. Replaced (not cleared) on reload so
-  // late responses from a previous project/environment land in a stale map.
+  const handleCopy = useCallback((text, key) => {
+    rawHandleCopy(text, key, (ok) => {
+      if (ok) toast.success('Copied to clipboard');
+      else toast.error('Unable to copy');
+    });
+  }, [rawHandleCopy]);
+
   const fieldsCacheRef = useRef(new Map());
   const loadIdRef = useRef(0);
   const selectIdRef = useRef(0);
@@ -71,6 +98,7 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
     const requestId = ++selectIdRef.current;
     const cache = fieldsCacheRef.current;
     setSelectedTable(table);
+    setMobileListOpen(false);
     setError('');
 
     if (cache.has(table.pk)) {
@@ -106,10 +134,11 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
     setTables([]);
     setFields([]);
     setSelectedTable(null);
+    setAppFilter('ALL');
     setLoadingFields(false);
 
     if (!activeToken) {
-      setError('Add a bearer token to the project config for this environment.');
+      setError('');
       setLoadingTables(false);
       return;
     }
@@ -135,12 +164,36 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
     }
   };
 
+  // Initial fetch for the active (project, environment) key
   useEffect(() => {
-    loadTables(configToken.trim());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configToken, project, environment]);
+    const activeToken = configToken.trim();
+    if (!activeToken) return undefined;
+    let cancelled = false;
+    const controller = new AbortController();
 
-  useEffect(() => () => exportAbortRef.current?.abort(), []);
+    fetchContentTypes(apiBase, activeToken, controller.signal)
+      .then((nextTables) => {
+        if (cancelled) return;
+        setTables(nextTables);
+        setLoadingTables(false);
+        if (nextTables.length > 0) {
+          fetchTableFields(nextTables[0], activeToken);
+        }
+      })
+      .catch((err) => {
+        if (cancelled || err?.name === 'AbortError') return;
+        setError(err.message || 'Unable to load table inventory.');
+        setTables([]);
+        setLoadingTables(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      exportAbortRef.current?.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleExport = async (format) => {
     const activeToken = configToken.trim();
@@ -187,10 +240,13 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
       downloadTextFile(filename, content, mime);
 
       if (failures.length) {
-        setError(
+        const msg =
           `Exported ${filename}, but fields could not be loaded for ${failures.length} table(s): ` +
-          failures.map((f) => f.table_name).join(', ')
-        );
+          failures.map((f) => f.table_name).join(', ');
+        setError(msg);
+        toast.warning(`Exported with ${failures.length} warning(s)`, { description: filename });
+      } else {
+        toast.success(`Exported ${filename}`, { description: `${snapshotTables.length} tables included` });
       }
     } finally {
       if (exportAbortRef.current === controller) {
@@ -204,6 +260,7 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
     exportAbortRef.current?.abort();
     exportAbortRef.current = null;
     setExportState(null);
+    toast.info('Schema export cancelled');
   };
 
   const copySelectedTableSql = (copyKey) => {
@@ -222,9 +279,9 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
 
   const filteredTables = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return tables;
-
     return tables.filter((table) => {
+      if (appFilter !== 'ALL' && table.app_label !== appFilter) return false;
+      if (!q) return true;
       const haystack = [
         table.table_name,
         table.entity_name,
@@ -235,124 +292,243 @@ export default function TablesInfoPage({ darkMode, project, environment, panel, 
       ]
         .join(' ')
         .toLowerCase();
-
       return haystack.includes(q);
     });
-  }, [tables, searchTerm]);
+  }, [tables, searchTerm, appFilter]);
 
   const loadedFieldTotal = useMemo(
     () => Object.values(cachedFieldCounts).reduce((sum, n) => sum + n, 0),
     [cachedFieldCounts]
   );
 
+  const selectedRelations = useMemo(
+    () => fields.filter((f) => foreignKeyLabel(f.foreign_key)).length,
+    [fields]
+  );
+
   return (
-    <div className={`flex flex-col border-x border-b rounded-b-xl px-5 py-5 ${panel}`} style={{ height: 'calc(100vh - 170px)', minHeight: 520 }}>
+    <div className="flex flex-col gap-3">
       {/* Page header */}
-      <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-lg font-sans font-bold tracking-tight">
-            <Database size={16} style={{ color: accent.text }} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h1 className="text-[17px] font-semibold tracking-tight text-foreground">
             Tables Info
           </h1>
-          <div className={`mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-sans ${mutedCls}`}>
-            <span className="font-semibold">{project}</span>
-            <span>·</span>
-            <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: accent.btn }}>
-              {envLabel}
-            </span>
-            <span>·</span>
-            <span className="truncate font-mono">{apiBase}</span>
-          </div>
+          <Badge variant="brand">{envLabel}</Badge>
+          <span className="hidden md:inline truncate font-mono text-[11px] text-subtle">
+            {project} · {apiBase}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <StatPill icon={Layers} label="Tables" value={loadingTables ? '…' : tables.length} darkMode={darkMode} />
-          <StatPill
-            icon={Rows3}
-            label="Fields cached"
-            value={`${loadedFieldTotal} · ${Object.keys(cachedFieldCounts).length}/${tables.length || 0} tbl`}
-            darkMode={darkMode}
-          />
+          {tables.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="lg:hidden bg-card"
+              onClick={() => setMobileListOpen(true)}
+            >
+              <PanelLeft size={13} />
+              Tables ({tables.length})
+            </Button>
+          )}
           <ExportMenu
-            darkMode={darkMode}
-            accent={accent}
             tableCount={tables.length}
             exportState={exportState}
             onExport={handleExport}
             onCancel={cancelExport}
           />
-          <button
-            type="button"
+          <Button
+            variant="brand"
+            size="sm"
             onClick={() => loadTables()}
-            disabled={loadingTables}
-            className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-sans font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ backgroundColor: accent.btn }}
+            disabled={loadingTables || !hasToken}
           >
             <RefreshCw size={13} className={loadingTables ? 'animate-spin' : ''} />
             {loadingTables ? 'Loading…' : 'Refresh tables'}
-          </button>
+          </Button>
         </div>
       </div>
 
+      {/* KPI Strip when token is configured */}
+      {hasToken && (
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <StatCard
+            label="Tables loaded"
+            value={loadingTables ? '—' : tables.length.toLocaleString()}
+            subtext={`${filteredTables.length} visible`}
+            icon={Layers}
+            tone="brand"
+          />
+          <StatCard
+            label="Fields cached"
+            value={loadedFieldTotal.toLocaleString()}
+            subtext={`${Object.keys(cachedFieldCounts).length}/${tables.length || 0} tables inspected`}
+            icon={Rows3}
+          />
+          <StatCard
+            label="Relations (active)"
+            value={loadingFields ? '—' : selectedRelations.toLocaleString()}
+            subtext={selectedTable ? selectedTable.table_name : 'No table selected'}
+            icon={Link2}
+          />
+          <StatCard
+            label="Active app label"
+            value={selectedTable?.app_label || '—'}
+            subtext={selectedTable?.model || 'Content-type model'}
+            icon={Database}
+          />
+        </div>
+      )}
+
+      {/* Error banner */}
       {error && (
-        <div className={`mb-4 flex shrink-0 items-start gap-3 rounded-lg border px-4 py-3 text-sm ${darkMode ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+        <div className="flex items-start gap-3 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
+          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           <div className="min-w-0 flex-1 break-words">{error}</div>
-          <button type="button" onClick={() => setError('')} className="shrink-0 opacity-70 hover:opacity-100" aria-label="Dismiss">
-            <X size={14} />
+          <Button variant="outline" size="xs" onClick={() => loadTables()}>
+            Retry
+          </Button>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="shrink-0 rounded p-1 opacity-70 hover:opacity-100"
+            aria-label="Dismiss"
+          >
+            <X size={13} />
           </button>
         </div>
       )}
 
-      {loadingTables ? (
-        <div className={`flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-10 text-sm ${darkMode ? 'border-neutral-800 text-neutral-400' : 'border-neutral-300 text-neutral-600'}`}>
-          <RefreshCw size={18} className="animate-spin" style={{ color: accent.text }} />
-          Loading table inventory…
-        </div>
-      ) : tables.length === 0 ? (
-        <div className={`flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-10 text-center text-sm ${darkMode ? 'border-neutral-800 text-neutral-400' : 'border-neutral-300 text-neutral-600'}`}>
-          <Database size={22} />
-          No tables loaded yet. Add a valid token and click Refresh tables.
-        </div>
-      ) : (
-        <div className="grid min-h-0 flex-1 gap-4" style={{ gridTemplateColumns: 'minmax(280px, 380px) minmax(0, 1fr)' }}>
-          <TableList
-            darkMode={darkMode}
-            accent={accent}
-            inputCls={inputCls}
-            mutedCls={mutedCls}
-            tables={tables}
-            filteredTables={filteredTables}
-            searchTerm={searchTerm}
-            setSearchTerm={setSearchTerm}
-            selectedTable={selectedTable}
-            onSelect={(table) => fetchTableFields(table)}
-            cachedFieldCounts={cachedFieldCounts}
-            copiedKey={copiedKey}
-            onCopy={handleCopy}
-          />
+      {/* Missing token graceful configuration state */}
+      {!hasToken ? (
+        <div className="rounded-xl border border-border bg-card p-8 sm:p-12 text-center surface-shadow">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-muted/70 text-muted-foreground">
+            <KeyRound size={22} />
+          </div>
+          <h2 className="text-base font-semibold text-foreground">
+            No bearer token configured for {project} · {envLabel}
+          </h2>
+          <p className="mx-auto mt-1.5 max-w-md text-xs text-muted-foreground leading-relaxed">
+            Add a bearer token in <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">src/config/projects.js</code> for this environment, or switch to one of the pre-configured environments below.
+          </p>
 
-          {selectedTable ? (
-            <TableDetails
-              key={selectedTable.pk}
-              darkMode={darkMode}
-              accent={accent}
-              inputCls={inputCls}
-              mutedCls={mutedCls}
-              table={selectedTable}
-              fields={fields}
-              loadingFields={loadingFields}
-              allTables={tables}
-              onSelectTable={(table) => fetchTableFields(table)}
-              copiedKey={copiedKey}
-              onCopy={handleCopy}
-              onCopySql={copySelectedTableSql}
-            />
-          ) : (
-            <div className={`flex h-full items-center justify-center rounded-xl border p-8 text-sm ${mutedCls} ${darkMode ? 'border-neutral-800 bg-neutral-950' : 'border-neutral-200 bg-white'}`}>
-              Select a table to view its schema.
+          {configuredEnvs.length > 0 && onSwitchProjectEnv && (
+            <div className="mx-auto mt-6 flex max-w-xl flex-wrap justify-center gap-2">
+              {configuredEnvs.map((entry) => (
+                <button
+                  key={`${entry.project}-${entry.environment}`}
+                  type="button"
+                  onClick={() => onSwitchProjectEnv(entry.project, entry.environment)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition-all hover:border-border-strong hover:bg-accent surface-shadow"
+                >
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: entry.ascentColor }}
+                  />
+                  <span>{entry.project}</span>
+                  <span className="text-subtle">·</span>
+                  <span className="text-muted-foreground">{entry.label}</span>
+                  <ArrowRight size={12} className="text-subtle" />
+                </button>
+              ))}
             </div>
           )}
+        </div>
+      ) : loadingTables ? (
+        <div
+          className="grid gap-3 lg:grid-cols-[310px_minmax(0,1fr)]"
+          style={{ height: 'calc(100vh - 208px)', minHeight: 460 }}
+        >
+          <div className="hidden lg:block overflow-hidden rounded-xl border border-border bg-card surface-shadow">
+            <TableListSkeleton />
+          </div>
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-10 text-xs text-muted-foreground surface-shadow">
+            <RefreshCw size={18} className="animate-spin text-[var(--brand-accent-text)]" />
+            <span>Loading table inventory from {apiBase}…</span>
+          </div>
+        </div>
+      ) : tables.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card p-16 text-center">
+          <Database size={24} className="text-subtle" />
+          <p className="text-sm font-semibold text-foreground">No tables loaded</p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            Click Refresh tables to query the content-types endpoint for this environment.
+          </p>
+          <Button variant="brand" size="sm" onClick={() => loadTables()} className="mt-2">
+            <RefreshCw size={13} />
+            Load tables
+          </Button>
+        </div>
+      ) : (
+        <div
+          className="grid min-h-0 gap-3 lg:grid-cols-[310px_minmax(0,1fr)]"
+          style={{ height: 'calc(100vh - 208px)', minHeight: 480 }}
+        >
+          {/* Desktop Table List */}
+          <div className="hidden lg:block min-h-0 h-full">
+            <TableList
+              tables={tables}
+              filteredTables={filteredTables}
+              searchTerm={searchTerm}
+              setSearchTerm={setSearchTerm}
+              appFilter={appFilter}
+              setAppFilter={setAppFilter}
+              selectedTable={selectedTable}
+              onSelect={(table) => fetchTableFields(table)}
+              cachedFieldCounts={cachedFieldCounts}
+              copiedKey={copiedKey}
+              onCopy={handleCopy}
+            />
+          </div>
+
+          {/* Mobile Table Picker Sheet */}
+          <Sheet open={mobileListOpen} onOpenChange={setMobileListOpen}>
+            <SheetContent side="left" className="p-0 w-[320px] max-w-[90vw]" aria-describedby={undefined}>
+              <SheetTitle className="sr-only">Browse tables</SheetTitle>
+              <div className="flex h-full flex-col pt-10">
+                <TableList
+                  tables={tables}
+                  filteredTables={filteredTables}
+                  searchTerm={searchTerm}
+                  setSearchTerm={setSearchTerm}
+                  appFilter={appFilter}
+                  setAppFilter={setAppFilter}
+                  selectedTable={selectedTable}
+                  onSelect={(table) => fetchTableFields(table)}
+                  cachedFieldCounts={cachedFieldCounts}
+                  copiedKey={copiedKey}
+                  onCopy={handleCopy}
+                  className="border-0 rounded-none shadow-none"
+                />
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          {/* Details Pane */}
+          <div className="min-h-0 h-full">
+            {selectedTable ? (
+              <TableDetails
+                key={selectedTable.pk}
+                darkMode={darkMode}
+                project={project}
+                environment={environment}
+                apiBase={apiBase}
+                table={selectedTable}
+                fields={fields}
+                loadingFields={loadingFields}
+                allTables={tables}
+                onSelectTable={(table) => fetchTableFields(table)}
+                copiedKey={copiedKey}
+                onCopy={handleCopy}
+                onCopySql={copySelectedTableSql}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center rounded-xl border border-border bg-card p-8 text-xs text-muted-foreground surface-shadow">
+                Select a table to inspect its schema and relations.
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

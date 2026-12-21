@@ -55,7 +55,7 @@ export const PROJECT_ENV_CONFIG = {
       label: 'Beta',
       domain: 'https://ryze.granitestack.io',
       poolId: 'gpool900acf',
-      ascentColor: '#0E1C59',
+      ascentColor: '#6B3FEE',
       projectPk: 1885,
       token: 'nfLtc8pPO1kcOLaieaJt3gbCkh4P4m',
     },

@@ -1,6 +1,6 @@
 import { PROJECT_ENV_CONFIG } from '../config/projects';
 
-// Literal grid-cols-N classes so Tailwind's non-JIT resolver can see them.
+// Literal grid-cols-N classes so Tailwind can always resolve them statically.
 export function gridColsClass(count) {
   switch (count) {
     case 1: return 'grid-cols-1';
@@ -13,11 +13,11 @@ export function gridColsClass(count) {
 }
 
 export function clampChannel(value) {
-  return Math.max(0, Math.min(255, value));
+  return Math.max(0, Math.min(255, Math.round(value)));
 }
 
 export function normalizeHex(hex) {
-  const clean = (hex || '#000000').replace('#', '').trim();
+  const clean = (hex || '#18181b').replace('#', '').trim();
   if (clean.length === 3) {
     return `#${clean.split('').map((char) => char + char).join('')}`;
   }
@@ -48,39 +48,51 @@ export function shadeHex(hex, amount) {
   });
 }
 
+export function rgbaFromHex(hex, alpha = 1) {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// Computes relative luminance per WCAG 2.1 to pick crisp foreground text
+// for any project/environment accent color.
+function relativeLuminance(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const toLinear = (channel) => {
+    const s = channel / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+export function getContrastText(hex) {
+  const lum = relativeLuminance(hex);
+  return lum > 0.45 ? '#09090b' : '#ffffff';
+}
+
 export function buildAccentPalette(project, environment, darkMode = true) {
-  const baseColor = PROJECT_ENV_CONFIG[project]?.[environment]?.ascentColor || '#4f46e5';
+  const baseColor = PROJECT_ENV_CONFIG[project]?.[environment]?.ascentColor || '#6366f1';
   const base = normalizeHex(baseColor);
-  const { r, g, b } = hexToRgb(base);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const delta = max - min;
-  let hue = 0;
-  const lightness = (max + min) / 2;
-  const saturation = delta === 0 ? 0 : delta / (255 - Math.abs(2 * lightness - 255));
+  const lum = relativeLuminance(base);
 
-  if (delta !== 0) {
-    if (max === r) {
-      hue = ((g - b) / delta) % 6;
-    } else if (max === g) {
-      hue = (b - r) / delta + 2;
-    } else {
-      hue = (r - g) / delta + 4;
-    }
+  // Ensure readable accent text on dark or light surfaces even for very dark
+  // brand colors (like #0E1C59 or #320071) in dark mode.
+  let mutedText;
+  if (darkMode) {
+    mutedText = lum < 0.08 ? shadeHex(base, 118) : lum < 0.22 ? shadeHex(base, 72) : shadeHex(base, 36);
+  } else {
+    mutedText = lum > 0.5 ? shadeHex(base, -95) : lum > 0.28 ? shadeHex(base, -48) : base;
   }
-
-  hue = Math.round(hue * 60);
-  if (hue < 0) hue += 360;
-
-  const mutedText = darkMode ? shadeHex(base, 44) : shadeHex(base, -32);
-  const baseShadow = `hsla(${hue} ${Math.round(saturation * 100)}% ${Math.round(lightness)}% / 0.34)`;
 
   return {
     topbar: base,
     btn: base,
-    btnHover: darkMode ? shadeHex(base, -12) : shadeHex(base, 12),
+    btnHover: darkMode ? shadeHex(base, 16) : shadeHex(base, -14),
+    btnText: getContrastText(base),
     bar: base,
     text: mutedText,
-    shadow: `0 10px 30px ${baseShadow}`,
+    softBg: rgbaFromHex(base, darkMode ? 0.14 : 0.09),
+    softBorder: rgbaFromHex(base, darkMode ? 0.34 : 0.28),
+    ring: rgbaFromHex(base, 0.35),
+    shadow: `0 8px 24px ${rgbaFromHex(base, darkMode ? 0.25 : 0.16)}`,
   };
 }

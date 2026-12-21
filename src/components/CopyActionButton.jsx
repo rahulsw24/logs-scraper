@@ -1,15 +1,25 @@
 import { Copy, Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
-export default function CopyActionButton({ label, text, copyKey, activeKey, onCopy, darkMode }) {
+export default function CopyActionButton({ label, text, copyKey, activeKey, onCopy, size = 'xs', className }) {
   const copied = activeKey === copyKey;
   return (
-    <button
-      onClick={() => onCopy(text, copyKey)}
-      className={`flex items-center gap-1 font-sans font-bold px-2 py-1 rounded border transition-colors shrink-0 ${darkMode ? 'border-neutral-800 hover:bg-neutral-800' : 'border-neutral-200 hover:bg-neutral-100'
-        }`}
+    <Button
+      variant="outline"
+      size={size}
+      onClick={(event) => {
+        event.stopPropagation();
+        onCopy(text, copyKey);
+      }}
+      className={cn(
+        'shrink-0 font-medium',
+        copied && 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+        className
+      )}
     >
       {copied ? <Check size={12} /> : <Copy size={12} />}
-      {copied ? 'Copied' : label}
-    </button>
+      <span>{copied ? 'Copied' : label}</span>
+    </Button>
   );
 }

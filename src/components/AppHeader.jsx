@@ -1,69 +1,118 @@
-import { Sun, Moon, Terminal, Network, Database } from 'lucide-react';
-import { PROJECT_ENV_CONFIG } from '../config/projects';
+import { Sun, Moon, Search, Menu, Copy, ChevronRight } from 'lucide-react';
+import { toast } from 'sonner';
+import { PROJECT_ENV_CONFIG } from '@/config/projects';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-const PAGES = [
-  { value: 'logs', label: 'Logs', icon: Terminal },
-  { value: 'explorer', label: 'Vendis API', icon: Network },
-  { value: 'tables', label: 'Tables Info', icon: Database },
-];
+const PAGE_LABELS = {
+  logs: 'LogStream Debugger',
+  explorer: 'API Explorer',
+  tables: 'Tables Info',
+};
 
-// Terminal chrome header — project picker, page switcher, theme toggle.
-export default function AppHeader({ darkMode, setDarkMode, page, setPage, project, setProject, accent, panel, inputCls, mutedCls }) {
+export default function AppHeader({
+  darkMode,
+  setDarkMode,
+  page,
+  project,
+  environment,
+  onOpenCommand,
+  onOpenMobileMenu,
+}) {
+  const envConfig =
+    PROJECT_ENV_CONFIG[project]?.[environment] ||
+    Object.values(PROJECT_ENV_CONFIG[project] || PROJECT_ENV_CONFIG.Vendis)[0];
+
+  const handleCopyPool = () => {
+    const pool = envConfig?.poolId;
+    if (!pool) return;
+    navigator.clipboard?.writeText(pool).then(() => {
+      toast.success('Copied Pool ID', { description: pool });
+    });
+  };
+
   return (
-    <header className={`rounded-t-xl border px-4 py-3 flex items-center justify-between gap-3 flex-wrap ${panel}`}>
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-500/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-500/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
+    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/90 px-3 backdrop-blur-md lg:px-5">
+      {/* Left: mobile menu + breadcrumb */}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="lg:hidden shrink-0"
+          onClick={onOpenMobileMenu}
+          aria-label="Open navigation menu"
+        >
+          <Menu size={17} />
+        </Button>
+
+        <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
+          <span className="hidden sm:inline-flex items-center gap-1.5 font-medium text-muted-foreground truncate max-w-[160px]">
+            <span
+              className="h-2 w-2 rounded-full shrink-0"
+              style={{ backgroundColor: envConfig?.ascentColor || 'var(--brand-accent)' }}
+            />
+            {project}
+          </span>
+          <ChevronRight size={13} className="hidden sm:inline shrink-0 text-subtle" />
+          <span className="hidden md:inline-flex items-center rounded-md border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--brand-accent-text)] shrink-0">
+            {envConfig?.label || environment}
+          </span>
+          <ChevronRight size={13} className="hidden md:inline shrink-0 text-subtle" />
+          <span className="truncate font-semibold text-foreground tracking-tight">
+            {PAGE_LABELS[page] || 'Console'}
+          </span>
         </div>
-        <label className={`flex items-center gap-2 text-[12px] font-sans font-bold uppercase tracking-[0.18em] ${mutedCls}`}>
-          <span>Project name</span>
-          <select
-            value={project}
-            onChange={(e) => setProject(e.target.value)}
-            className={`rounded-lg border px-2 py-1 text-[12px] font-sans font-semibold outline-none ${inputCls}`}
-          >
-            {Object.keys(PROJECT_ENV_CONFIG).map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
-        </label>
       </div>
 
-      <div className="flex items-center gap-2">
-        {/* Page switcher */}
-        <div className={`flex items-center p-1 rounded-lg border text-xs font-sans font-bold ${darkMode ? 'bg-neutral-950 border-neutral-800' : 'bg-neutral-100 border-neutral-200'
-          }`}>
-          {PAGES.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              onClick={() => setPage(value)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all text-[12px]"
-              style={page === value
-                ? {
-                    backgroundColor: accent.btn,
-                    color: '#ffffff',
-                  }
-                : {
-                    color: darkMode ? '#8b5cf6' : '#6b7280',
-                  }}
-            >
-              <Icon size={12} /> {label}
-            </button>
-          ))}
-        </div>
-
+      {/* Right: command search + pool chip + theme toggle */}
+      <div className="flex items-center gap-2 shrink-0">
         <button
-          onClick={() => setDarkMode(!darkMode)}
-          className={`p-2 rounded-lg border transition-colors ${darkMode
-            ? 'bg-neutral-950 border-neutral-800 text-amber-400 hover:bg-neutral-800'
-            : 'bg-neutral-50 border-neutral-300 text-neutral-600 hover:bg-neutral-100'
-            }`}
-          aria-label="Toggle theme"
+          type="button"
+          onClick={onOpenCommand}
+          className="flex h-7.5 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-xs text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground sm:w-48 md:w-56 surface-shadow"
+          aria-label="Open command menu"
         >
-          {darkMode ? <Sun size={14} /> : <Moon size={14} />}
+          <Search size={13} className="shrink-0" />
+          <span className="hidden sm:inline flex-1 text-left truncate">Jump or switch…</span>
+          <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-subtle">
+            ⌘K
+          </kbd>
         </button>
+
+        {envConfig?.poolId && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={handleCopyPool}
+                className="hidden xl:inline-flex h-7.5 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
+              >
+                <span>{envConfig.poolId}</span>
+                <Copy size={11} className="text-subtle" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Copy active Pool ID</TooltipContent>
+          </Tooltip>
+        )}
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => setDarkMode(!darkMode)}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="bg-card"
+            >
+              {darkMode ? (
+                <Sun size={14} className="text-amber-400" />
+              ) : (
+                <Moon size={14} className="text-zinc-600" />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{darkMode ? 'Light mode' : 'Dark mode'}</TooltipContent>
+        </Tooltip>
       </div>
     </header>
   );
