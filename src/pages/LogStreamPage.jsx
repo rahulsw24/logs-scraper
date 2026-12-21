@@ -99,7 +99,7 @@ function LogSkeletonRows() {
     <div className="divide-y divide-border/70">
       {Array.from({ length: 14 }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 px-3 py-2">
-          <Skeleton className="h-3 w-40 shrink-0" />
+          <Skeleton className="h-3 w-36 shrink-0" />
           <Skeleton className="h-4.5 w-16 shrink-0 rounded" />
           <Skeleton className="h-3 flex-1" style={{ maxWidth: `${50 + (i % 5) * 10}%` }} />
           <Skeleton className="h-4 w-12 shrink-0" />
@@ -107,13 +107,6 @@ function LogSkeletonRows() {
       ))}
     </div>
   );
-}
-
-function shortStreamName(name) {
-  if (!name) return '—';
-  const parts = String(name).split('/');
-  const last = parts[parts.length - 1];
-  return last.length > 18 ? `…${last.slice(-16)}` : last;
 }
 
 export default function LogStreamPage({ darkMode, environment, setEnvironment, project }) {
@@ -949,9 +942,8 @@ export default function LogStreamPage({ darkMode, environment, setEnvironment, p
         {/* Table Column Header */}
         {filteredLogs.length > 0 && (
           <div className="hidden md:flex shrink-0 items-center gap-2.5 border-b border-border bg-muted/50 px-3 pl-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle">
-            <span className="w-[196px] shrink-0">Timestamp ({timestampTimezone})</span>
+            <span className="w-[162px] shrink-0">Timestamp</span>
             <span className="w-[74px] shrink-0 text-center">Level</span>
-            <span className="hidden xl:block w-[128px] shrink-0">Stream</span>
             <span className="flex-1 min-w-0">Message</span>
             <span className="w-[138px] shrink-0 text-right">Payload / Actions</span>
           </div>
@@ -1059,8 +1051,8 @@ export default function LogStreamPage({ darkMode, environment, setEnvironment, p
                         }}
                         className="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2.5 px-3 py-1.5 text-xs select-none outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--brand-accent-ring)]"
                       >
-                        <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums md:w-[196px]">
-                          {formatLogTimestamp(log.Timestamp, timestampTimezone)}
+                        <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums md:w-[162px]">
+                          {formatLogTimestamp(log.Timestamp, timestampTimezone, false)}
                         </span>
 
                         <span
@@ -1070,13 +1062,6 @@ export default function LogStreamPage({ darkMode, environment, setEnvironment, p
                           )}
                         >
                           {sev.label}
-                        </span>
-
-                        <span
-                          title={log.LogStreamName || ''}
-                          className="hidden xl:block w-[128px] shrink-0 truncate font-mono text-[10.5px] text-subtle"
-                        >
-                          {shortStreamName(log.LogStreamName)}
                         </span>
 
                         <div className={cn('min-w-0 flex-1 font-mono text-[11.5px]', isExpanded ? 'overflow-x-auto log-scroll' : 'overflow-hidden')}>

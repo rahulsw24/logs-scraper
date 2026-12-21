@@ -25,7 +25,7 @@ export function formatStamp(val) {
   }
 }
 
-export function formatLogTimestamp(val, timezone = 'UTC') {
+export function formatLogTimestamp(val, timezone = 'UTC', includeTimezone = true) {
   if (!val) return '';
 
   const rawValue = String(val);
@@ -61,5 +61,5 @@ export function formatLogTimestamp(val, timezone = 'UTC') {
   const minute = displayedDate.getUTCMinutes();
   const second = displayedDate.getUTCSeconds();
 
-  return `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(minute)}:${pad(second)}${shouldShowMilliseconds ? `.${milliseconds}` : ''} ${timezone}`;
+  return `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(minute)}:${pad(second)}${shouldShowMilliseconds ? `.${milliseconds}` : ''}${includeTimezone ? ` ${timezone}` : ''}`;
 }
