@@ -131,6 +131,17 @@ export const PROJECT_ENV_CONFIG = {
       token: '',
     }
   },
+  IKeep : {
+    beta: {
+      label: 'Beta',
+      domain: 'https://gpool4af1e3.granitestack.io',
+      poolid: 'gpool4af1e3',
+      ascentColor: '#0c79f0',
+      projectPk: 1948,
+      token: ''
+
+    }
+  },
   KhouriCare: {
     staging: {
       label: 'Beta',
