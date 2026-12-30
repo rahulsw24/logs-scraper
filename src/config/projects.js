@@ -131,14 +131,14 @@ export const PROJECT_ENV_CONFIG = {
       token: '',
     }
   },
-  KhouriCare: {
-    staging: {
+  Experity: {
+    beta: {
       label: 'Beta',
-      domain: 'https://gpool4702f4.granitestack.io/',
-      poolId: 'gpool4702f4',
-      ascentColor: '#E63999',
-      projectPk: 1911,
-      token: '',
+      domain: 'https://gpool9cec50.granitestack.io/',
+      poolId: 'gpool9cec50',
+      ascentColor: '#E59999',
+      projectPk: 1952,
+      token: 'tlSE3drn0mDrPRQP4zDm7IvZhojkFB',
     }
   },
 };
