@@ -150,17 +150,7 @@ export const PROJECT_ENV_CONFIG = {
       projectPk: 1952,
       token: "tlSE3drn0mDrPRQP4zDm7IvZhojkFB",
     },
-  },
-  KhouriCare: {
-    staging: {
-      label: "Beta",
-      domain: "https://gpool4702f4.granitestack.io/",
-      poolId: "gpool4702f4",
-      ascentColor: "#E63999",
-      projectPk: 1911,
-      token: "",
-    },
-  },
+  }
 };
 
 // Lambda / log-group targets — add a new log group by adding another entry
